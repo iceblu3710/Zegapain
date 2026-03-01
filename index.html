@@ -122,118 +122,176 @@
         }
 
         /**
-         * Clean, intentional sci-fi frame border.
+         * Authentic PCB circuit border.
          *
-         * Structure per segment:
-         *   - Outer left/right edges   (straight, tile seamlessly across segments)
-         *   - Inner parallel traces    (straight, same tile guarantee)
-         *   - L-bracket corners        (only where the panel actually ends: top or bottom)
-         *   - Evenly-spaced tick marks with node squares on both sides
-         *   - Chamfered top/bottom edge with inner horizontal accent
+         * Three parallel traces per side (Rail A outer → Rail C inner).
+         * Traces step between rails via 45° diagonals, with a circular via
+         * pad drawn at every bend and endpoint — matching the reference image.
+         * Vertical rails tile seamlessly: each rail starts AND ends at its
+         * base X so adjacent segments connect without gaps.
+         *
+         * Top/bottom caps close the frame with mirrored horizontal arches
+         * that use the same 45° stepping and circle-node language.
          */
         function createCircuitBorders(w, h, isTop, isBottom) {
-            const points = [];
+            const pts = [];
             const hw = w / 2;
 
-            const addPath = (pts) => {
-                for (let i = 0; i < pts.length - 1; i++) {
-                    points.push(
-                        new THREE.Vector3(pts[i][0], pts[i][1], 0),
-                        new THREE.Vector3(pts[i+1][0], pts[i+1][1], 0)
+            const seg = (x1, y1, x2, y2) => {
+                pts.push(
+                    new THREE.Vector3(x1, y1, 0),
+                    new THREE.Vector3(x2, y2, 0)
+                );
+            };
+
+            // Circle approximated with 12 line segments
+            const circ = (cx, cy, r) => {
+                const N = 12;
+                for (let i = 0; i < N; i++) {
+                    const a1 = (i / N) * Math.PI * 2;
+                    const a2 = ((i + 1) / N) * Math.PI * 2;
+                    pts.push(
+                        new THREE.Vector3(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, 0),
+                        new THREE.Vector3(cx + Math.cos(a2) * r, cy + Math.sin(a2) * r, 0)
                     );
                 }
             };
 
-            // Centered square node
-            const addNode = (cx, cy, s) => {
-                const hs = s / 2;
-                addPath([
-                    [cx - hs, cy - hs], [cx + hs, cy - hs],
-                    [cx + hs, cy + hs], [cx - hs, cy + hs],
-                    [cx - hs, cy - hs]
-                ]);
+            // Draw a PCB trace through [x,y] waypoints; circle at every node
+            const trace = (wp) => {
+                for (let i = 0; i < wp.length; i++) {
+                    if (i < wp.length - 1)
+                        seg(wp[i][0], wp[i][1], wp[i+1][0], wp[i+1][1]);
+                    circ(wp[i][0], wp[i][1], R);
+                }
             };
 
-            const C  = 0.4;   // chamfer size on top/bottom edges
-            const T  = 0.2;   // inner trace inset from outer edge
-            const BL = 0.55;  // corner bracket lateral reach from outer edge
-            const BH = 0.75;  // corner bracket vertical height
-            const TL = 0.28;  // tick mark length (inward from outer edge)
-            const NS = 0.1;   // node square size
+            const R = 0.07;   // via circle radius
+            const D = 0.24;   // trace-to-trace spacing (also = 45° step size)
 
-            // ── OUTER EDGES (full height, tiles cleanly across segments) ──
-            addPath([[-hw,     0], [-hw,     h]]);
-            addPath([[ hw,     0], [ hw,     h]]);
+            // Named rail X positions
+            const LA = -hw,       LB = -hw+D,   LC = -hw+2*D;
+            const RA =  hw,       RB =  hw-D,   RC =  hw-2*D;
 
-            // ── INNER PARALLEL TRACES (straight, tiles cleanly) ──
-            addPath([[-hw + T, 0], [-hw + T, h]]);
-            addPath([[ hw - T, 0], [ hw - T, h]]);
+            // ── LEFT SIDE ─────────────────────────────────────────────────
+            // Rail A: outer edge, full height, no steps
+            trace([[LA, 0], [LA, h]]);
 
-            // ── L-BRACKET CORNERS (only at the true panel top/bottom) ──
+            // Rail B: one round-trip excursion out to Rail A and back
+            trace([
+                [LB, 0],
+                [LB, h*0.33],
+                [LA, h*0.33+D],     // 45° outward jog
+                [LA, h*0.57],
+                [LB, h*0.57+D],     // 45° back to B
+                [LB, h]
+            ]);
+
+            // Rail C: two round-trip excursions (B→C→B cycles)
+            trace([
+                [LC, 0],
+                [LC, h*0.16],
+                [LB, h*0.16+D],     // 45° out to B
+                [LB, h*0.42],
+                [LC, h*0.42+D],     // 45° back to C
+                [LC, h*0.65],
+                [LB, h*0.65+D],     // 45° out to B
+                [LB, h*0.85],
+                [LC, h*0.85+D],     // 45° back to C
+                [LC, h]
+            ]);
+
+            // ── RIGHT SIDE (mirror) ────────────────────────────────────────
+            trace([[RA, 0], [RA, h]]);
+
+            trace([
+                [RB, 0],
+                [RB, h*0.33],
+                [RA, h*0.33+D],
+                [RA, h*0.57],
+                [RB, h*0.57+D],
+                [RB, h]
+            ]);
+
+            trace([
+                [RC, 0],
+                [RC, h*0.16],
+                [RB, h*0.16+D],
+                [RB, h*0.42],
+                [RC, h*0.42+D],
+                [RC, h*0.65],
+                [RB, h*0.65+D],
+                [RB, h*0.85],
+                [RC, h*0.85+D],
+                [RC, h]
+            ]);
+
+            // ── TOP CAP ───────────────────────────────────────────────────
             if (isTop) {
-                // Top-left: vertical drop + horizontal leg to inner trace
-                addPath([[-hw + BL, h],      [-hw + BL, h - BH]]);
-                addPath([[-hw + T,  h - BH], [-hw + BL, h - BH]]);
-                addNode(-hw + BL, h - BH, NS);
+                // Rail A: outer horizontal bar
+                trace([[LA, h], [RA, h]]);
 
-                // Top-right
-                addPath([[ hw - BL, h],      [ hw - BL, h - BH]]);
-                addPath([[ hw - T,  h - BH], [ hw - BL, h - BH]]);
-                addNode( hw - BL, h - BH, NS);
+                // Rail B arch: left Rail-B top → 45° corner → across at h-D
+                // → centre jog down/up → across → 45° corner → right Rail-B top
+                trace([
+                    [LB, h],
+                    [LC, h-D],          // 45° inward
+                    [-1.6, h-D],
+                    [-1.6, h-2*D],      // step down
+                    [1.6, h-2*D],
+                    [1.6, h-D],         // step up
+                    [RC, h-D],
+                    [RB, h]             // 45° back out
+                ]);
+
+                // Rail C arch: deeper, more steps
+                trace([
+                    [LC, h],
+                    [LC+D, h-D],        // 45° inward (1 step)
+                    [LC+D, h-2*D],      // down
+                    [-0.7, h-2*D],
+                    [-0.7, h-3*D],      // step down again
+                    [0.7, h-3*D],
+                    [0.7, h-2*D],
+                    [RC-D, h-2*D],
+                    [RC-D, h-D],
+                    [RC, h]
+                ]);
             }
 
+            // ── BOTTOM CAP ────────────────────────────────────────────────
             if (isBottom) {
-                // Bottom-left: vertical rise + horizontal leg to inner trace
-                addPath([[-hw + BL, 0],   [-hw + BL, BH]]);
-                addPath([[-hw + T,  BH],  [-hw + BL, BH]]);
-                addNode(-hw + BL, BH, NS);
+                // Rail A: outer horizontal bar
+                trace([[LA, 0], [RA, 0]]);
 
-                // Bottom-right
-                addPath([[ hw - BL, 0],   [ hw - BL, BH]]);
-                addPath([[ hw - T,  BH],  [ hw - BL, BH]]);
-                addNode( hw - BL, BH, NS);
+                // Rail B arch (mirrored vertically)
+                trace([
+                    [LB, 0],
+                    [LC, D],
+                    [-1.6, D],
+                    [-1.6, 2*D],
+                    [1.6, 2*D],
+                    [1.6, D],
+                    [RC, D],
+                    [RB, 0]
+                ]);
+
+                // Rail C arch
+                trace([
+                    [LC, 0],
+                    [LC+D, D],
+                    [LC+D, 2*D],
+                    [-0.7, 2*D],
+                    [-0.7, 3*D],
+                    [0.7, 3*D],
+                    [0.7, 2*D],
+                    [RC-D, 2*D],
+                    [RC-D, D],
+                    [RC, 0]
+                ]);
             }
 
-            // ── SIDE TICK MARKS (evenly spaced, clear of bracket zones) ──
-            const yLo = isBottom ? BH + 0.15 : 0.15;
-            const yHi = isTop    ? h - BH - 0.15 : h - 0.15;
-            for (let i = 1; i <= 2; i++) {
-                const ty = yLo + (yHi - yLo) * (i / 3);
-                addPath([[-hw,     ty], [-hw + TL, ty]]);
-                addNode(-hw + T, ty, NS);
-                addPath([[ hw,     ty], [ hw - TL, ty]]);
-                addNode( hw - T, ty, NS);
-            }
-
-            // ── TOP BORDER: chamfered outer + straight inner accent ──
-            if (isTop) {
-                // Outer 45° chamfered top edge
-                addPath([[-hw, h - C], [-hw + C, h], [hw - C, h], [hw, h - C]]);
-                // Inner horizontal connecting both inner traces
-                addPath([[-hw + T, h - T], [hw - T, h - T]]);
-
-                // Center decorative pair + flanking nodes
-                addPath([[-1.4, h - 0.07], [1.4, h - 0.07]]);
-                addPath([[-1.0, h - 0.16], [1.0, h - 0.16]]);
-                addNode(-1.65, h - 0.11, 0.13);
-                addNode( 1.65, h - 0.11, 0.13);
-            }
-
-            // ── BOTTOM BORDER: chamfered outer + straight inner accent ──
-            if (isBottom) {
-                // Outer 45° chamfered bottom edge
-                addPath([[-hw, C], [-hw + C, 0], [hw - C, 0], [hw, C]]);
-                // Inner horizontal connecting both inner traces
-                addPath([[-hw + T, T], [hw - T, T]]);
-
-                // Center indicator: line + centered block + flanking nodes
-                addPath([[-1.2, 0.1], [1.2, 0.1]]);
-                addNode( 0,    0.17, 0.4);
-                addNode(-1.4,  0.1,  0.1);
-                addNode( 1.4,  0.1,  0.1);
-            }
-
-            return new THREE.BufferGeometry().setFromPoints(points);
+            return new THREE.BufferGeometry().setFromPoints(pts);
         }
 
         function createSegment(isTop, isBottom) {
@@ -262,6 +320,7 @@
             });
             materials.push(lineMat);
             const line = new THREE.LineSegments(lineGeom, lineMat);
+            line.position.z = 0.02; // prevent z-fighting with the panel plane
             group.add(line);
 
             // Integrated Stats Panel (only on Top Segment)
