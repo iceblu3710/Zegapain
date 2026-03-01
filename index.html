@@ -65,7 +65,7 @@
         let seg1, seg2, seg3;
         let isOpened = false;
         const SEG_HEIGHT = 4;
-        const SEG_WIDTH = 7.5; // Slightly wider for the complex borders
+        const SEG_WIDTH = 7.5;
 
         let commsRoot;
         const materials = [];
@@ -122,108 +122,115 @@
         }
 
         /**
-         * Generates the complex sci-fi circuit board frame geometry.
-         * Uses continuous paths for tiling across segments.
+         * Clean, intentional sci-fi frame border.
+         *
+         * Structure per segment:
+         *   - Outer left/right edges   (straight, tile seamlessly across segments)
+         *   - Inner parallel traces    (straight, same tile guarantee)
+         *   - L-bracket corners        (only where the panel actually ends: top or bottom)
+         *   - Evenly-spaced tick marks with node squares on both sides
+         *   - Chamfered top/bottom edge with inner horizontal accent
          */
         function createCircuitBorders(w, h, isTop, isBottom) {
             const points = [];
             const hw = w / 2;
 
-            // Helper to draw a continuous line path
             const addPath = (pts) => {
-                for(let i = 0; i < pts.length - 1; i++) {
-                    points.push(new THREE.Vector3(pts[i][0], pts[i][1], 0), new THREE.Vector3(pts[i+1][0], pts[i+1][1], 0));
+                for (let i = 0; i < pts.length - 1; i++) {
+                    points.push(
+                        new THREE.Vector3(pts[i][0], pts[i][1], 0),
+                        new THREE.Vector3(pts[i+1][0], pts[i+1][1], 0)
+                    );
                 }
             };
 
-            // Helper to draw small square "nodes" or greebles
-            const addRect = (x, y, rw, rh) => {
-                addPath([[x, y], [x + rw, y], [x + rw, y + rh], [x, y + rh], [x, y]]);
+            // Centered square node
+            const addNode = (cx, cy, s) => {
+                const hs = s / 2;
+                addPath([
+                    [cx - hs, cy - hs], [cx + hs, cy - hs],
+                    [cx + hs, cy + hs], [cx - hs, cy + hs],
+                    [cx - hs, cy - hs]
+                ]);
             };
 
-            // ==========================================
-            // 1. CONTINUOUS VERTICAL TRACES (Tiles seamlessly)
-            // ==========================================
+            const C  = 0.4;   // chamfer size on top/bottom edges
+            const T  = 0.2;   // inner trace inset from outer edge
+            const BL = 0.55;  // corner bracket lateral reach from outer edge
+            const BH = 0.75;  // corner bracket vertical height
+            const TL = 0.28;  // tick mark length (inward from outer edge)
+            const NS = 0.1;   // node square size
 
-            // Outer Main Borders
-            addPath([[-hw, 0], [-hw, h]]);
-            addPath([[hw, 0], [hw, h]]);
+            // ── OUTER EDGES (full height, tiles cleanly across segments) ──
+            addPath([[-hw,     0], [-hw,     h]]);
+            addPath([[ hw,     0], [ hw,     h]]);
 
-            // Inner Left Trace (Bends but ends at same X to tile perfectly)
-            addPath([[-hw + 0.2, 0], [-hw + 0.2, h*0.25], [-hw + 0.4, h*0.3], [-hw + 0.4, h*0.7], [-hw + 0.2, h*0.75], [-hw + 0.2, h]]);
+            // ── INNER PARALLEL TRACES (straight, tiles cleanly) ──
+            addPath([[-hw + T, 0], [-hw + T, h]]);
+            addPath([[ hw - T, 0], [ hw - T, h]]);
 
-            // Inner Right Trace
-            addPath([[hw - 0.2, 0], [hw - 0.2, h*0.1], [hw - 0.4, h*0.15], [hw - 0.4, h*0.4], [hw - 0.2, h*0.45], [hw - 0.2, h]]);
-
-
-            // ==========================================
-            // 2. INTERNAL GREEBLES & CIRCUIT NODES
-            // ==========================================
-
-            // Left side internal traces
-            addPath([[-hw + 0.6, h*0.35], [-hw + 0.8, h*0.4], [-hw + 0.8, h*0.55], [-hw + 0.6, h*0.6]]);
-            addRect(-hw + 0.55, h*0.325, 0.1, 0.05); // Node
-            addRect(-hw + 0.55, h*0.6, 0.1, 0.05);   // Node
-            addRect(-hw + 0.3, h*0.8, 0.05, 0.2);    // Tech dash
-
-            // Right side internal traces
-            addPath([[hw - 0.6, h*0.5], [hw - 0.9, h*0.55], [hw - 0.9, h*0.8], [hw - 0.7, h*0.85]]);
-            addRect(hw - 0.65, h*0.475, 0.1, 0.05); // Node
-            addRect(hw - 0.75, h*0.85, 0.1, 0.05);  // Node
-            addRect(hw - 0.3, h*0.2, 0.05, 0.2);    // Tech dash
-
-
-            // ==========================================
-            // 3. TOP BORDER & CORNERS (Only on Top Segment)
-            // ==========================================
+            // ── L-BRACKET CORNERS (only at the true panel top/bottom) ──
             if (isTop) {
-                // Main horizontal line
-                addPath([[-hw, h], [hw, h]]);
+                // Top-left: vertical drop + horizontal leg to inner trace
+                addPath([[-hw + BL, h],      [-hw + BL, h - BH]]);
+                addPath([[-hw + T,  h - BH], [-hw + BL, h - BH]]);
+                addNode(-hw + BL, h - BH, NS);
 
-                // Top-Left Tech Bracket (Chamfered)
-                addPath([[-hw, h], [-hw + 2.0, h], [-hw + 2.2, h - 0.2], [-hw + 2.2, h - 0.5]]);
-                addPath([[-hw + 0.2, h], [-hw + 0.2, h - 0.3], [-hw + 0.5, h - 0.3]]);
-
-                // Top-Right Tech Bracket (Wraps around where stats panel goes)
-                addPath([[hw, h], [hw - 2.5, h], [hw - 2.7, h - 0.2], [hw - 2.7, h - 1.2], [hw - 2.5, h - 1.4], [hw - 0.2, h - 1.4]]);
-                addPath([[hw - 0.2, h], [hw - 0.2, h - 0.3], [hw - 0.5, h - 0.3]]);
-
-                // Center Top Data Lines
-                addPath([[-1.0, h - 0.1], [1.0, h - 0.1]]);
-                addPath([[-0.8, h - 0.2], [0.8, h - 0.2]]);
-
-                // Top Greeble Squares
-                addRect(-1.5, h - 0.15, 0.15, 0.1);
-                addRect(-1.2, h - 0.15, 0.15, 0.1);
-                addRect(1.05, h - 0.15, 0.15, 0.1);
-                addRect(1.35, h - 0.15, 0.15, 0.1);
+                // Top-right
+                addPath([[ hw - BL, h],      [ hw - BL, h - BH]]);
+                addPath([[ hw - T,  h - BH], [ hw - BL, h - BH]]);
+                addNode( hw - BL, h - BH, NS);
             }
 
-
-            // ==========================================
-            // 4. BOTTOM BORDER & CORNERS (Only on Bottom Segment)
-            // ==========================================
             if (isBottom) {
-                // Main horizontal line
-                addPath([[-hw, 0], [hw, 0]]);
+                // Bottom-left: vertical rise + horizontal leg to inner trace
+                addPath([[-hw + BL, 0],   [-hw + BL, BH]]);
+                addPath([[-hw + T,  BH],  [-hw + BL, BH]]);
+                addNode(-hw + BL, BH, NS);
 
-                // Bottom-Left Tech Bracket
-                addPath([[-hw, 0], [-hw + 1.5, 0], [-hw + 1.7, 0.2], [-hw + 1.7, 0.6]]);
-                addPath([[-hw + 0.2, 0], [-hw + 0.2, 0.3], [-hw + 0.5, 0.3]]);
+                // Bottom-right
+                addPath([[ hw - BL, 0],   [ hw - BL, BH]]);
+                addPath([[ hw - T,  BH],  [ hw - BL, BH]]);
+                addNode( hw - BL, BH, NS);
+            }
 
-                // Bottom-Right Tech Bracket
-                addPath([[hw, 0], [hw - 1.5, 0], [hw - 1.7, 0.2], [hw - 1.7, 0.6]]);
-                addPath([[hw - 0.2, 0], [hw - 0.2, 0.3], [hw - 0.5, 0.3]]);
+            // ── SIDE TICK MARKS (evenly spaced, clear of bracket zones) ──
+            const yLo = isBottom ? BH + 0.15 : 0.15;
+            const yHi = isTop    ? h - BH - 0.15 : h - 0.15;
+            for (let i = 1; i <= 2; i++) {
+                const ty = yLo + (yHi - yLo) * (i / 3);
+                addPath([[-hw,     ty], [-hw + TL, ty]]);
+                addNode(-hw + T, ty, NS);
+                addPath([[ hw,     ty], [ hw - TL, ty]]);
+                addNode( hw - T, ty, NS);
+            }
 
-                // Center Bottom Data Lines
+            // ── TOP BORDER: chamfered outer + straight inner accent ──
+            if (isTop) {
+                // Outer 45° chamfered top edge
+                addPath([[-hw, h - C], [-hw + C, h], [hw - C, h], [hw, h - C]]);
+                // Inner horizontal connecting both inner traces
+                addPath([[-hw + T, h - T], [hw - T, h - T]]);
+
+                // Center decorative pair + flanking nodes
+                addPath([[-1.4, h - 0.07], [1.4, h - 0.07]]);
+                addPath([[-1.0, h - 0.16], [1.0, h - 0.16]]);
+                addNode(-1.65, h - 0.11, 0.13);
+                addNode( 1.65, h - 0.11, 0.13);
+            }
+
+            // ── BOTTOM BORDER: chamfered outer + straight inner accent ──
+            if (isBottom) {
+                // Outer 45° chamfered bottom edge
+                addPath([[-hw, C], [-hw + C, 0], [hw - C, 0], [hw, C]]);
+                // Inner horizontal connecting both inner traces
+                addPath([[-hw + T, T], [hw - T, T]]);
+
+                // Center indicator: line + centered block + flanking nodes
                 addPath([[-1.2, 0.1], [1.2, 0.1]]);
-                addRect(-0.2, 0.15, 0.4, 0.05);
-
-                // Bottom Greeble Squares
-                addRect(-1.0, 0.05, 0.1, 0.05);
-                addRect(-0.8, 0.05, 0.1, 0.05);
-                addRect(0.7, 0.05, 0.1, 0.05);
-                addRect(0.9, 0.05, 0.1, 0.05);
+                addNode( 0,    0.17, 0.4);
+                addNode(-1.4,  0.1,  0.1);
+                addNode( 1.4,  0.1,  0.1);
             }
 
             return new THREE.BufferGeometry().setFromPoints(points);
@@ -246,7 +253,7 @@
             const mesh = new THREE.Mesh(geometry, material);
             group.add(mesh);
 
-            // Add the new Sci-Fi Circuit Borders
+            // Sci-Fi Circuit Borders
             const lineGeom = createCircuitBorders(SEG_WIDTH, SEG_HEIGHT, isTop, isBottom);
             const lineMat = new THREE.LineBasicMaterial({
                 color: COLORS.neonBlue,
@@ -257,7 +264,7 @@
             const line = new THREE.LineSegments(lineGeom, lineMat);
             group.add(line);
 
-            // Integrated Stats Panel (Only on Top Segment)
+            // Integrated Stats Panel (only on Top Segment)
             if (isTop) {
                 const statsGroup = new THREE.Group();
                 const statsGeom = new THREE.PlaneGeometry(1.6, 0.9);
@@ -268,7 +275,7 @@
                 const statsBox = new THREE.LineSegments(statsWire, statsMat);
                 statsGroup.add(statsBox);
 
-                // Add minor "data" lines inside stats panel
+                // Minor "data" lines inside stats panel
                 const techLines = new THREE.BufferGeometry().setFromPoints([
                     new THREE.Vector3(-0.6, 0.2, 0), new THREE.Vector3(0.6, 0.2, 0),
                     new THREE.Vector3(-0.6, -0.2, 0), new THREE.Vector3(0.6, -0.2, 0)
@@ -276,14 +283,13 @@
                 const techLineObj = new THREE.LineSegments(techLines, statsMat);
                 statsGroup.add(techLineObj);
 
-                // Positioned specifically inside the top-right chamfered bracket
                 statsGroup.position.set(SEG_WIDTH / 2 - 1.3, 3.3, 0.05);
                 group.add(statsGroup);
             }
 
             // Central Silhouette
             const silGeom = new THREE.CylinderGeometry(0.8, 0.8, 3, 8);
-            silGeom.translate(0, SEG_HEIGHT/2, 0);
+            silGeom.translate(0, SEG_HEIGHT / 2, 0);
             const silMat = new THREE.MeshBasicMaterial({
                 color: COLORS.neonBlue,
                 transparent: true,
@@ -330,14 +336,13 @@
 
             globalOpacity = Math.max(0, Math.min(1, globalOpacity));
 
-            // Apply calculated opacity with specific weights to create the hologram fade
             materials.forEach(mat => {
                 if (mat.type === 'MeshPhongMaterial') {
                     mat.opacity = globalOpacity * 0.8;
                 } else if (mat.type === 'LineBasicMaterial') {
-                    mat.opacity = globalOpacity * 0.95; // Bright neon lines
+                    mat.opacity = globalOpacity * 0.95;
                 } else if (mat.type === 'MeshBasicMaterial' && mat.wireframe) {
-                     mat.opacity = globalOpacity * 0.3; // Faint silhouette
+                    mat.opacity = globalOpacity * 0.3;
                 } else {
                     mat.opacity = globalOpacity;
                 }
